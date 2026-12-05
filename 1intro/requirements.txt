@@ -1,4 +1,4 @@
-streamlit>=1.40.0
-databricks-connect>=18.1.8
-pandas>=2.2.0
-plotly>=5.24.0
+streamlit
+databricks-connect>=18.0.0
+pandas
+plotly
