@@ -26,7 +26,7 @@ st.caption(
 
 raw_host = os.environ.get("DATABRICKS_HOST", "").strip().rstrip("/")
 token = os.environ.get("DATABRICKS_TOKEN", "").strip()
-GOOGLE_API_KEY = os.environ.get("google_api_key", "").strip()
+GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY", "").strip()
 
 if not raw_host or not token:
     st.error("Missing `DATABRICKS_HOST` or `DATABRICKS_TOKEN` in Posit Connect Cloud Variables.")
@@ -35,16 +35,15 @@ if not raw_host or not token:
 if not GOOGLE_API_KEY:
     st.error("Missing `google_api_key` in Posit Connect Cloud Variables.")
     st.stop()
-
+else:
+    client = genai.Client(api_key=GOOGLE_API_KEY)
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=prompt,
+    )
+    print('Init test:',response.text) 
+    
 HOST = raw_host if raw_host.startswith("https://") else f"https://{raw_host}"
-
-client = genai.Client(api_key=os.environ["GOOGLE_API_KEY"])
-response = client.models.generate_content(
-    model="gemini-2.5-flash",
-    contents=prompt,
-)
-print(response.text) 
-
 
 # ---------------------------------------------------------------------------
 # DATABRICKS SERVERLESS SESSION & SYNTHETIC POST-ACUTE EHR/ADT LAKEHOUSE DATA
