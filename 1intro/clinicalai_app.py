@@ -596,12 +596,7 @@ with tab3:
         )
 
     with col_right:
-        model_endpoint = st.selectbox(
-            "Gemini Model",
-            [
-                "mgemini-3.5-flash-lite"
-            ],
-        )
+        model_endpoint = st.selectbox( "Gemini Model",["gemini-3.5-flash-lite"] )
         '''
         "gemini-1.5-flash",
         "gemini-1.5-pro",
