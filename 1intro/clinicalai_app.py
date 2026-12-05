@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from databricks.connect import DatabricksSession
-from openai import OpenAI
+import google.generativeai as genai
 from pyspark.sql import functions as F
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -21,17 +21,24 @@ st.set_page_config(
 st.title("Post-Acute Care Clinical AI & Responsible GenAI Pipeline")
 st.caption(
     "Databricks Serverless Compute (`databricks-connect`) • Unity Catalog Governance • "
-    "Clinical RAG • SBAR Summarization • RAGAS / LLM-as-Judge Safety Evaluation"
+    "Clinical RAG • SBAR Summarization • Google Gemini • RAGAS / LLM-as-Judge Safety Evaluation"
 )
 
 raw_host = os.environ.get("DATABRICKS_HOST", "").strip().rstrip("/")
 token = os.environ.get("DATABRICKS_TOKEN", "").strip()
+GOOGLE_API_KEY = os.environ.get("google_api_key", "").strip()
 
 if not raw_host or not token:
     st.error("Missing `DATABRICKS_HOST` or `DATABRICKS_TOKEN` in Posit Connect Cloud Variables.")
     st.stop()
 
+if not GOOGLE_API_KEY:
+    st.error("Missing `google_api_key` in Posit Connect Cloud Variables.")
+    st.stop()
+
 HOST = raw_host if raw_host.startswith("https://") else f"https://{raw_host}"
+
+genai.configure(api_key=GOOGLE_API_KEY)
 
 
 # ---------------------------------------------------------------------------
@@ -165,23 +172,51 @@ def load_post_acute_ehr_cohort() -> tuple[pd.DataFrame, list[str]]:
     return enriched_sdf.toPandas(), catalogs
 
 
-
+# ---------------------------------------------------------------------------
+# CLINICAL SBAR GENERATION (Google Gemini)
+# ---------------------------------------------------------------------------
 def generate_clinical_summary(patient_row, model_name):
+    """
+    Generates a grounded SBAR summary via Google Gemini.
+    Falls back to extractive clinical NLP if the API call fails.
+    """
     try:
-        # Keep your existing Databricks Model Serving request here.
-        # Ensure the request payload and messages are properly indented.
-
-        response = client.chat.completions.create(
-            model=model_name,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": prompt},
-            ],
-            temperature=0.1,
-            max_tokens=450,
+        system_prompt = (
+            "You are a clinical documentation assistant for a Post-Acute / "
+            "Skilled Nursing Facility. Return ONLY valid JSON with keys: "
+            "sbar_summary (string), extracted_risks (list of strings), "
+            "key_medications (list of strings). Ground every claim strictly "
+            "in the supplied EHR record. Do not invent medications, dosages, "
+            "or numeric values."
         )
 
-        raw_text = response.choices[0].message.content.strip()
+        prompt = f"""Patient Record:
+- ID: {patient_row['patient_id']}
+- Age: {patient_row['age']}
+- Facility: {patient_row['facility_id']}
+- ADT Event: {patient_row['adt_event']}
+- ADT Source: {patient_row['adt_source']}
+- LOS (days): {patient_row['los_days']}
+- Fall Risk Score: {patient_row['fall_risk_score']}
+- Primary ICD-10: {patient_row['primary_icd10']}
+- Medications: {patient_row['medications']}
+- Vitals: {patient_row['vitals']}
+- Clinical Note: {patient_row['clinical_note']}
+
+Produce a concise SBAR handoff summary plus risk flags and the verified medication list."""
+
+        model = genai.GenerativeModel(
+            model_name=model_name,
+            system_instruction=system_prompt,
+            generation_config={
+                "temperature": 0.1,
+                "max_output_tokens": 450,
+                "response_mime_type": "application/json",
+            },
+        )
+
+        response = model.generate_content(prompt)
+        raw_text = (response.text or "").strip()
 
         # Remove optional Markdown JSON fences.
         clean_json = re.sub(
@@ -193,7 +228,7 @@ def generate_clinical_summary(patient_row, model_name):
 
         parsed = json.loads(clean_json)
 
-        return parsed, f"Databricks Model Serving ({model_name})"
+        return parsed, f"Google Gemini ({model_name})"
 
     except Exception as exc:
         meds_value = patient_row.get("medications", "")
@@ -211,9 +246,7 @@ def generate_clinical_summary(patient_row, model_name):
         ]
 
         if "orthostatic" in clinical_note.lower():
-            risks.append(
-                "Orthostatic hypotension upon standing"
-            )
+            risks.append("Orthostatic hypotension upon standing")
 
         if "delirium" in clinical_note.lower():
             risks.append(
@@ -254,10 +287,13 @@ def generate_clinical_summary(patient_row, model_name):
         return (
             fallback_output,
             f"Extractive Clinical NLP Fallback "
-            f"(Serving endpoint unavailable: {type(exc).__name__})"
+            f"(Gemini unavailable: {type(exc).__name__})"
         )
 
 
+# ---------------------------------------------------------------------------
+# RESPONSIBLE AI EVALUATOR
+# ---------------------------------------------------------------------------
 def evaluate_clinical_faithfulness(
     source_row: pd.Series,
     generated_output: dict
@@ -373,6 +409,7 @@ def evaluate_clinical_faithfulness(
         "unsupported_numbers": unsupported_numbers,
         "total_numbers_checked": len(summary_numbers),
     }
+
 
 # ---------------------------------------------------------
 # LOAD DATA VIA DATABRICKS SERVERLESS
@@ -543,7 +580,7 @@ with tab3:
     st.markdown(
         "Generates a grounded SBAR handoff summary and "
         "structured medication/risk extraction via "
-        "Databricks Model Serving."
+        "Google Gemini."
     )
 
     col_left, col_right = st.columns(2)
@@ -556,11 +593,11 @@ with tab3:
 
     with col_right:
         model_endpoint = st.selectbox(
-            "Databricks Serving Endpoint",
+            "Gemini Model",
             [
-                "databricks-meta-llama-3-3-70b-instruct",
-                "databricks-meta-llama-3-1-8b-instruct",
-                "databricks-dbrx-instruct",
+                "gemini-1.5-flash",
+                "gemini-1.5-pro",
+                "gemini-2.0-flash",
             ],
         )
 
