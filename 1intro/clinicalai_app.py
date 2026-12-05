@@ -38,7 +38,7 @@ if not GOOGLE_API_KEY:
 else:
     client = genai.Client(api_key=GOOGLE_API_KEY)
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite"
         contents='Explain concisely how Databricks Serverless Compute (`databricks-connect`), Unity Catalog Governance, implements Clinical RAG, SBAR Summarization, RAGAS, LLM-as-Judge Safety Evaluation',
     )
     print('Init test:',response.text) 
@@ -599,11 +599,14 @@ with tab3:
         model_endpoint = st.selectbox(
             "Gemini Model",
             [
-                "gemini-1.5-flash",
-                "gemini-1.5-pro",
-                "gemini-2.0-flash",
+                "mgemini-3.5-flash-lite"
             ],
         )
+        '''
+        "gemini-1.5-flash",
+        "gemini-1.5-pro",
+        "gemini-2.0-flash",
+        '''
 
     patient_record = cohort_df[
         cohort_df["patient_id"] == selected_pid
