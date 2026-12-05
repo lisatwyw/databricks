@@ -2,5 +2,6 @@ streamlit
 databricks-connect>=18.0.0 # lakehouse_app.py
 pandas
 plotly
-google-generativeai>=0.7.0 # clinicalai_app.py
+google-genai #google-generativeai>=0.7.0 # clinicalai_app.py
 scikit-learn
+google-genai
