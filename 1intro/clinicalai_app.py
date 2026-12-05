@@ -38,7 +38,7 @@ if not GOOGLE_API_KEY:
 else:
     client = genai.Client(api_key=GOOGLE_API_KEY)
     response = client.models.generate_content(
-        model="gemini-3.5-flash-lite"
+        model="gemini-3.5-flash-lite",
         contents='Explain concisely how Databricks Serverless Compute (`databricks-connect`), Unity Catalog Governance, implements Clinical RAG, SBAR Summarization, RAGAS, LLM-as-Judge Safety Evaluation',
     )
     print('Init test:',response.text) 
