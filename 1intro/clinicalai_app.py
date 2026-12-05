@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from databricks.connect import DatabricksSession
-import google.generativeai as genai
+from google import genai
 from pyspark.sql import functions as F
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -38,7 +38,12 @@ if not GOOGLE_API_KEY:
 
 HOST = raw_host if raw_host.startswith("https://") else f"https://{raw_host}"
 
-genai.configure(api_key=GOOGLE_API_KEY)
+client = genai.Client(api_key=os.environ["GOOGLE_API_KEY"])
+response = client.models.generate_content(
+    model="gemini-2.5-flash",
+    contents=prompt,
+)
+print(response.text) 
 
 
 # ---------------------------------------------------------------------------
@@ -191,19 +196,19 @@ def generate_clinical_summary(patient_row, model_name):
         )
 
         prompt = f"""Patient Record:
-- ID: {patient_row['patient_id']}
-- Age: {patient_row['age']}
-- Facility: {patient_row['facility_id']}
-- ADT Event: {patient_row['adt_event']}
-- ADT Source: {patient_row['adt_source']}
-- LOS (days): {patient_row['los_days']}
-- Fall Risk Score: {patient_row['fall_risk_score']}
-- Primary ICD-10: {patient_row['primary_icd10']}
-- Medications: {patient_row['medications']}
-- Vitals: {patient_row['vitals']}
-- Clinical Note: {patient_row['clinical_note']}
-
-Produce a concise SBAR handoff summary plus risk flags and the verified medication list."""
+                - ID: {patient_row['patient_id']}
+                - Age: {patient_row['age']}
+                - Facility: {patient_row['facility_id']}
+                - ADT Event: {patient_row['adt_event']}
+                - ADT Source: {patient_row['adt_source']}
+                - LOS (days): {patient_row['los_days']}
+                - Fall Risk Score: {patient_row['fall_risk_score']}
+                - Primary ICD-10: {patient_row['primary_icd10']}
+                - Medications: {patient_row['medications']}
+                - Vitals: {patient_row['vitals']}
+                - Clinical Note: {patient_row['clinical_note']}
+                
+                Produce a concise SBAR handoff summary plus risk flags and the verified medication list."""
 
         model = genai.GenerativeModel(
             model_name=model_name,
